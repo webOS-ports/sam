@@ -29,6 +29,7 @@ AbsLifeHandler& AbsLifeHandler::getLifeHandler(RunningAppPtr runningApp)
     case AppType::AppType_Native_Builtin:
     case AppType::AppType_Native_Mvpd:
     case AppType::AppType_Native_Qml:
+    case AppType::AppType_Native_Pdk:
         return NativeContainer::getInstance();
 
     // TODO stub app handler should be defined.

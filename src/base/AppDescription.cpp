@@ -104,6 +104,10 @@ string AppDescription::toString(AppType type)
         str = "native_browsershell";
         break;
 
+    case AppType::AppType_Native_Pdk:
+        str = "pdk";
+        break;
+
     default:
         str = "unknown";
         break;
@@ -129,6 +133,10 @@ AppType AppDescription::toAppType(const string& type)
         return AppType::AppType_Native_AppShell;
     } else if (type == "native_browsershell") {
         return AppType::AppType_Native_BrowserShell;
+    } else if (type == "pdk" || type == "game") {
+        // Legacy webOS PDK apps: "pdk" from the PDK, "game" from older catalog
+        // packages. Both are soft-float ARM binaries that need the PDK runner.
+        return AppType::AppType_Native_Pdk;
     }
     return AppType::AppType_None;
 }

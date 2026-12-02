@@ -203,3 +203,31 @@ TEST_F(AppDescriptionScanTest, ReadsTheLuneOSAppinfoFlags)
     EXPECT_TRUE(flagged->hasNoWindow());
     EXPECT_TRUE(flagged->isTrusted());
 }
+
+// Legacy webOS PDK apps say "pdk", or "game" in older catalog packages.
+TEST(PdkAppTypeTest, MapsPdkAndGameToThePdkType)
+{
+    EXPECT_EQ(AppType::AppType_Native_Pdk, AppDescription::toAppType("pdk"));
+    EXPECT_EQ(AppType::AppType_Native_Pdk, AppDescription::toAppType("game"));
+    EXPECT_EQ(string("pdk"), AppDescription::toString(AppType::AppType_Native_Pdk));
+    EXPECT_EQ(AppType::AppType_None, AppDescription::toAppType("PDK"));
+    EXPECT_EQ(AppType::AppType_Native, AppDescription::toAppType("native"));
+}
+
+// On a device the scan checks appinfo.json against the installed schema, which
+// the build host does not have; check the schema itself takes the PDK types.
+TEST(PdkAppTypeTest, TheSchemaAcceptsThePdkTypes)
+{
+    const pbnjson::JSchema schema =
+        pbnjson::JSchema::fromFile(SAM_SOURCE_SCHEMA_DIR "ApplicationDescription.schema");
+    ASSERT_TRUE(schema.isInitialized());
+    const auto valid = [&schema](const string& type) {
+        const string appinfo = R"({"id":"com.example.game","title":"Game","main":"game","icon":"icon.png","type":")"
+                               + type + R"(","version":"1.0.0"})";
+        return pbnjson::JDomParser::fromString(appinfo, schema).isValid();
+    };
+    EXPECT_TRUE(valid("pdk"));
+    EXPECT_TRUE(valid("game"));
+    EXPECT_TRUE(valid("native"));
+    EXPECT_FALSE(valid("nonsense"));
+}

@@ -73,7 +73,9 @@
                 "native_builtin",
                 "native_appshell",
                 "native_browsershell",
-                "qml"
+                "qml",
+                "pdk",
+                "game"
             ],
             "description": "Identifies the application type"
         },
