@@ -28,6 +28,9 @@ public:
 
     static void addUniqueItemToArray(JValue& arr, string& str);
     static JSchema getSchema(string name);
+    //! The same schema file as plain JSON, to read what it declares
+    //! (null when it cannot be read).
+    static JValue getSchemaDocument(const string& name);
 
     template <typename T>
     static bool getValue(const JValue& json, const string& key, T& value) {
@@ -63,6 +66,7 @@ private:
 
 private:
     static map<string, JSchema> s_schemas;
+    static map<string, JValue> s_schemaDocuments;
 };
 
 #endif /* UTIL_JVALUEUTIL_H_ */

@@ -27,6 +27,7 @@
 #include "conf/SAMConf.h"
 #include "util/JValueUtil.h"
 #include "util/File.h"
+#include "util/LegacyAppinfo.h"
 
 const vector<string> AppDescription::PROPS_PROHIBITED = {
     "id", "type", "trustLevel"
@@ -338,6 +339,18 @@ bool AppDescription::loadAppinfo()
     // (Note that the script dir goes in between the language and region dirs.)
     const string appinfoPath = File::join(m_folderPath, "/appinfo.json");
     m_appinfo = JDomParser::fromFile(appinfoPath.c_str(), JValueUtil::getSchema("ApplicationDescription"));
+    if (!isValidAppInfo(m_appinfo)) {
+        // A webOS 1.x-3.x package, written for a looser system manager, may
+        // only need its types put right: try that before giving up on it.
+        JValue legacy = JDomParser::fromFile(appinfoPath.c_str());
+        const vector<string> fixed = LegacyAppinfo::normalize(legacy, JValueUtil::getSchemaDocument("ApplicationDescription"), m_folderPath);
+        if (!fixed.empty()) {
+            m_appinfo = JDomParser::fromString(legacy.stringify(), JValueUtil::getSchema("ApplicationDescription"));
+            if (isValidAppInfo(m_appinfo))
+                Logger::info(CLASS_NAME, __FUNCTION__, m_appId,
+                             Logger::format("Legacy appinfo.json accepted after fixing: %s", boost::algorithm::join(fixed, ", ").c_str()));
+        }
+    }
     if (!isValidAppInfo(m_appinfo)) {
         Logger::warning(CLASS_NAME, __FUNCTION__, m_appId, Logger::format("Failed to parse appinfo.json(%s)", appinfoPath.c_str()));
         m_appinfo = pbnjson::JValue();

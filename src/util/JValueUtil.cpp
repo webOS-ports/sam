@@ -15,6 +15,7 @@
 #include "Environment.h"
 
 map<string, JSchema> JValueUtil::s_schemas;
+map<string, JValue> JValueUtil::s_schemaDocuments;
 
 void JValueUtil::addUniqueItemToArray(pbnjson::JValue& array, string& item)
 {
@@ -45,6 +46,21 @@ JSchema JValueUtil::getSchema(string name)
 
     s_schemas.insert(pair<string, pbnjson::JSchema>(name, schema));
     return schema;
+}
+
+JValue JValueUtil::getSchemaDocument(const string& name)
+{
+    auto it = s_schemaDocuments.find(name);
+    if (it != s_schemaDocuments.end())
+        return it->second;
+
+    const string path = PATH_SAM_SCHEMAS + name + ".schema";
+    JValue doc = JDomParser::fromFile(path.c_str());
+    if (!doc.isObject())
+        return JValue();
+
+    s_schemaDocuments.insert(pair<string, JValue>(name, doc));
+    return doc;
 }
 
 bool JValueUtil::convertValue(const JValue& json, JValue& value)
