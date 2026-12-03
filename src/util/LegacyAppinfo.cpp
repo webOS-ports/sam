@@ -128,4 +128,17 @@ vector<string> normalize(JValue& appinfo, const JValue& schemaDoc, const string&
     return changed;
 }
 
+bool readFlag(const JValue& value, bool& flag)
+{
+    if (value.isBoolean())
+        return value.asBool(flag) == CONV_OK;
+    if (!value.isString())
+        return false;
+    const string l = lower(value.asString());
+    if (l != "true" && l != "false")
+        return false;
+    flag = (l == "true");
+    return true;
+}
+
 } // namespace LegacyAppinfo

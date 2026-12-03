@@ -27,6 +27,7 @@
 #include "conf/RuntimeInfo.h"
 #include "interface/IClassName.h"
 #include "util/JValueUtil.h"
+#include "util/LegacyAppinfo.h"
 #include "util/Logger.h"
 
 const unsigned int APP_VERSION_DIGIT = 3;
@@ -307,8 +308,10 @@ public:
 
     bool hasNoWindow() const
     {
+        // Many webOS 1.x-3.x apps wrote "noWindow": "true", a string.
         bool requestNoWindow = false;
-        JValueUtil::getValue(m_appinfo, "noWindow", requestNoWindow);
+        if (m_appinfo.isObject() && m_appinfo.hasKey("noWindow"))
+            LegacyAppinfo::readFlag(m_appinfo["noWindow"], requestNoWindow);
         return requestNoWindow;
     }
 

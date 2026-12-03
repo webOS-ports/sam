@@ -49,6 +49,16 @@ std::vector<std::string> normalize(pbnjson::JValue& appinfo,
                                    const pbnjson::JValue& schemaDoc,
                                    const std::string& folderPath);
 
+/**
+ * Read a flag as the old system manager did: a boolean, or a string of "true"
+ * or "false" in any case. Needed for keys the schema does not type, which
+ * normalize() leaves as written: "noWindow": "true" is common in catalogue
+ * apps that open their own card.
+ *
+ * @return false, leaving value alone, when the value is neither.
+ */
+bool readFlag(const pbnjson::JValue& value, bool& flag);
+
 } // namespace LegacyAppinfo
 
 #endif // UTIL_LEGACYAPPINFO_H_

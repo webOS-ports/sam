@@ -204,6 +204,24 @@ TEST_F(AppDescriptionScanTest, ReadsTheLuneOSAppinfoFlags)
     EXPECT_TRUE(flagged->isTrusted());
 }
 
+// webOS 1.x-3.x apps often wrote the flag as a string. The schema does not type
+// "noWindow", so the strict parse keeps the string and SAM has to read it.
+TEST_F(AppDescriptionScanTest, ReadsNoWindowWrittenAsAString)
+{
+    const string head = R"({"title":"T","main":"index.html","icon":"icon.png","type":"web","version":"1.0.0",)";
+    AppDescriptionPtr legacy = scanApp("com.example.nowindow", head + R"("id":"com.example.nowindow","noWindow":"true"})");
+    ASSERT_TRUE(legacy);
+    EXPECT_TRUE(legacy->hasNoWindow());
+
+    AppDescriptionPtr off = scanApp("com.example.window", head + R"("id":"com.example.window","noWindow":"false"})");
+    ASSERT_TRUE(off);
+    EXPECT_FALSE(off->hasNoWindow());
+
+    AppDescriptionPtr odd = scanApp("com.example.odd", head + R"("id":"com.example.odd","noWindow":"yes"})");
+    ASSERT_TRUE(odd);
+    EXPECT_FALSE(odd->hasNoWindow());
+}
+
 // Legacy webOS PDK apps say "pdk", or "game" in older catalog packages.
 TEST(PdkAppTypeTest, MapsPdkAndGameToThePdkType)
 {

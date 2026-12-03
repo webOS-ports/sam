@@ -167,3 +167,25 @@ TEST(LegacyAppinfoTest, NotAnObjectIsNotTouched)
     JValue null;
     EXPECT_TRUE(LegacyAppinfo::normalize(null, schemaDoc(), "/").empty());
 }
+
+TEST(LegacyAppinfoTest, ReadsAFlagAsTheOldSystemManagerDid)
+{
+    bool flag = false;
+    EXPECT_TRUE(LegacyAppinfo::readFlag(JValue(true), flag));
+    EXPECT_TRUE(flag);
+    EXPECT_TRUE(LegacyAppinfo::readFlag(JValue(false), flag));
+    EXPECT_FALSE(flag);
+    EXPECT_TRUE(LegacyAppinfo::readFlag(JValue("true"), flag));
+    EXPECT_TRUE(flag);
+    EXPECT_TRUE(LegacyAppinfo::readFlag(JValue("FALSE"), flag));
+    EXPECT_FALSE(flag);
+    EXPECT_TRUE(LegacyAppinfo::readFlag(JValue("True"), flag));
+    EXPECT_TRUE(flag);
+
+    // anything else is not a flag, and the value is left as it was
+    for (JValue v : {JValue("yes"), JValue(" true"), JValue(""), JValue(1), JValue(), Object()}) {
+        flag = true;
+        EXPECT_FALSE(LegacyAppinfo::readFlag(v, flag)) << v.stringify();
+        EXPECT_TRUE(flag) << v.stringify();
+    }
+}
