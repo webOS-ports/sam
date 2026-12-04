@@ -24,6 +24,7 @@
 
 #include <pbnjson.hpp>
 
+#include "SchemaDir.h"
 #include "util/LegacyAppinfo.h"
 
 using namespace std;
@@ -38,12 +39,12 @@ JValue parse(const string& text)
 
 JValue schemaDoc()
 {
-    return JDomParser::fromFile(SAM_SOURCE_SCHEMA_DIR "ApplicationDescription.schema");
+    return JDomParser::fromFile(samSchemaFile("ApplicationDescription.schema").c_str());
 }
 
 JSchema schema()
 {
-    return JSchema::fromFile(SAM_SOURCE_SCHEMA_DIR "ApplicationDescription.schema");
+    return JSchema::fromFile(samSchemaFile("ApplicationDescription.schema").c_str());
 }
 
 bool validates(JValue appinfo)

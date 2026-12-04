@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include "SchemaDir.h"
 #include "TempTree.h"
 #include "base/AppDescription.h"
 #include "conf/SAMConf.h"
@@ -237,7 +238,7 @@ TEST(PdkAppTypeTest, MapsPdkAndGameToThePdkType)
 TEST(PdkAppTypeTest, TheSchemaAcceptsThePdkTypes)
 {
     const pbnjson::JSchema schema =
-        pbnjson::JSchema::fromFile(SAM_SOURCE_SCHEMA_DIR "ApplicationDescription.schema");
+        pbnjson::JSchema::fromFile(samSchemaFile("ApplicationDescription.schema").c_str());
     ASSERT_TRUE(schema.isInitialized());
     const auto valid = [&schema](const string& type) {
         const string appinfo = R"({"id":"com.example.game","title":"Game","main":"game","icon":"icon.png","type":")"
