@@ -36,6 +36,9 @@ friend class ISingleton<NativeContainer>;
 public:
     static void onKillChildProcess(GPid pid, gint status, gpointer data);
 
+    // The main of a PDK app relative to its folder, as the PDK runner takes it.
+    // False if absMain is not a file inside folder.
+    static bool getPdkMain(const string& folder, const string& absMain, string& main);
     // The file a native app's output goes to. Fails if appId is empty, or if
     // appId or user holds a '/' or "..": SAM is root, and nothing else stops an
     // id from naming a path outside the log directory.

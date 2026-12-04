@@ -101,6 +101,24 @@ void NativeContainer::initialize()
     RuntimeInfo::getInstance().setValue(KEY_NATIVE_RUNNING_APPS, m_nativeRunninApps);
 }
 
+bool NativeContainer::getPdkMain(const string& folder, const string& absMain, string& main)
+{
+    string path = absMain;
+    if (path.compare(0, 7, "file://") == 0)
+        path = path.substr(7);
+    if (folder.empty() || path.size() <= folder.size() + 1 ||
+        path.compare(0, folder.size(), folder) != 0 || path[folder.size()] != '/')
+        return false;
+    const string rest = path.substr(folder.size() + 1);
+    // Within the folder: no absolute path, and no ".." component.
+    if (rest[0] == '/' || rest == ".." || rest.compare(0, 3, "../") == 0 ||
+        rest.find("/../") != string::npos ||
+        (rest.size() >= 3 && rest.compare(rest.size() - 3, 3, "/..") == 0))
+        return false;
+    main = rest;
+    return true;
+}
+
 bool NativeContainer::getLogPath(const string& appId, const string& user, int instance, string& path)
 {
     const string name = user.empty() ? Logger::format("%s-%d", appId.c_str(), instance)
@@ -161,6 +179,25 @@ void NativeContainer::launch(RunningAppPtr runningApp, LunaTaskPtr lunaTask)
         runningApp->getLinuxProcess().addArgument(params.stringify());
         Logger::info(getClassName(), __FUNCTION__, runningApp->getAppId(), "launch with qml_runner");
         break;
+
+    case AppType::AppType_Native_Pdk: {
+        const string& folder = runningApp->getLaunchPoint()->getAppDesc()->getFolderPath();
+        string main;
+        if (!getPdkMain(folder, path, main)) {
+            Logger::error(getClassName(), __FUNCTION__, runningApp->getAppId(), "Refusing a PDK main outside the app folder");
+            RunningAppList::getInstance().removeByObject(runningApp);
+            lunaTask->setErrCodeAndText(ErrCode_LAUNCH, "Invalid main");
+            lunaTask->error(lunaTask);
+            return;
+        }
+        runningApp->getLinuxProcess().setWorkingDirectory(folder);
+        runningApp->getLinuxProcess().setCommand(SAMConf::getInstance().getPdkRunnerPath());
+        runningApp->getLinuxProcess().addArgument(folder);
+        runningApp->getLinuxProcess().addArgument(main);
+        runningApp->getLinuxProcess().addArgument(params.stringify());
+        Logger::info(getClassName(), __FUNCTION__, runningApp->getAppId(), "launch with pdk runner");
+        break;
+    }
 
     default: // Native Apps
         if (SAMConf::getInstance().isJailerDisabled() || isNojailApp) {

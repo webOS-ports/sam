@@ -27,6 +27,7 @@
 #include "conf/RuntimeInfo.h"
 #include "interface/IClassName.h"
 #include "util/JValueUtil.h"
+#include "util/LegacyAppinfo.h"
 #include "util/Logger.h"
 
 const unsigned int APP_VERSION_DIGIT = 3;
@@ -47,7 +48,8 @@ enum class AppType : int8_t {
     AppType_Native_Mvpd,     // Native app (more special than general native app: e.g. Netflix, vudu,...)
     AppType_Native_Qml,      // Native app (stand alone qml apps, forked with qml runner)
     AppType_Native_AppShell, // for Native app (stand alone appshell apps, forked with appshell runner)
-    AppType_Native_BrowserShell // for Native app (stand alone browsershell apps, forked with browsershell runner)
+    AppType_Native_BrowserShell, // for Native app (stand alone browsershell apps, forked with browsershell runner)
+    AppType_Native_Pdk       // legacy webOS PDK app ("pdk" or "game"), run by the PDK runner
 };
 
 enum class AppLocation : int8_t {
@@ -306,8 +308,10 @@ public:
 
     bool hasNoWindow() const
     {
+        // Many webOS 1.x-3.x apps wrote "noWindow": "true", a string.
         bool requestNoWindow = false;
-        JValueUtil::getValue(m_appinfo, "noWindow", requestNoWindow);
+        if (m_appinfo.isObject() && m_appinfo.hasKey("noWindow"))
+            LegacyAppinfo::readFlag(m_appinfo["noWindow"], requestNoWindow);
         return requestNoWindow;
     }
 

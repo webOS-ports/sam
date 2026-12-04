@@ -93,6 +93,15 @@ public:
         return JailModePath;
     }
 
+    // Runs a legacy webOS PDK app: <runner> <app folder> <main, relative to it> <params>.
+    // pdk-luneos installs it with the soft-float sysroot it needs.
+    string getPdkRunnerPath()
+    {
+        string PdkRunnerPath = "/opt/pdk/pdk-run";
+        JValueUtil::getValue(m_readOnlyDatabase, "PdkRunnerPath", PdkRunnerPath);
+        return PdkRunnerPath;
+    }
+
     string getQmlRunnerPath()
     {
         string QmlRunnerPath = "/usr/bin/qml-runner";

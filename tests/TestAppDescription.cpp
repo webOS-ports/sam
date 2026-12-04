@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include "SchemaDir.h"
 #include "TempTree.h"
 #include "base/AppDescription.h"
 #include "conf/SAMConf.h"
@@ -202,4 +203,50 @@ TEST_F(AppDescriptionScanTest, ReadsTheLuneOSAppinfoFlags)
     EXPECT_TRUE(flagged->useLuneOSStyle());
     EXPECT_TRUE(flagged->hasNoWindow());
     EXPECT_TRUE(flagged->isTrusted());
+}
+
+// webOS 1.x-3.x apps often wrote the flag as a string. The schema does not type
+// "noWindow", so the strict parse keeps the string and SAM has to read it.
+TEST_F(AppDescriptionScanTest, ReadsNoWindowWrittenAsAString)
+{
+    const string head = R"({"title":"T","main":"index.html","icon":"icon.png","type":"web","version":"1.0.0",)";
+    AppDescriptionPtr legacy = scanApp("com.example.nowindow", head + R"("id":"com.example.nowindow","noWindow":"true"})");
+    ASSERT_TRUE(legacy);
+    EXPECT_TRUE(legacy->hasNoWindow());
+
+    AppDescriptionPtr off = scanApp("com.example.window", head + R"("id":"com.example.window","noWindow":"false"})");
+    ASSERT_TRUE(off);
+    EXPECT_FALSE(off->hasNoWindow());
+
+    AppDescriptionPtr odd = scanApp("com.example.odd", head + R"("id":"com.example.odd","noWindow":"yes"})");
+    ASSERT_TRUE(odd);
+    EXPECT_FALSE(odd->hasNoWindow());
+}
+
+// Legacy webOS PDK apps say "pdk", or "game" in older catalog packages.
+TEST(PdkAppTypeTest, MapsPdkAndGameToThePdkType)
+{
+    EXPECT_EQ(AppType::AppType_Native_Pdk, AppDescription::toAppType("pdk"));
+    EXPECT_EQ(AppType::AppType_Native_Pdk, AppDescription::toAppType("game"));
+    EXPECT_EQ(string("pdk"), AppDescription::toString(AppType::AppType_Native_Pdk));
+    EXPECT_EQ(AppType::AppType_None, AppDescription::toAppType("PDK"));
+    EXPECT_EQ(AppType::AppType_Native, AppDescription::toAppType("native"));
+}
+
+// On a device the scan checks appinfo.json against the installed schema, which
+// the build host does not have; check the schema itself takes the PDK types.
+TEST(PdkAppTypeTest, TheSchemaAcceptsThePdkTypes)
+{
+    const pbnjson::JSchema schema =
+        pbnjson::JSchema::fromFile(samSchemaFile("ApplicationDescription.schema").c_str());
+    ASSERT_TRUE(schema.isInitialized());
+    const auto valid = [&schema](const string& type) {
+        const string appinfo = R"({"id":"com.example.game","title":"Game","main":"game","icon":"icon.png","type":")"
+                               + type + R"(","version":"1.0.0"})";
+        return pbnjson::JDomParser::fromString(appinfo, schema).isValid();
+    };
+    EXPECT_TRUE(valid("pdk"));
+    EXPECT_TRUE(valid("game"));
+    EXPECT_TRUE(valid("native"));
+    EXPECT_FALSE(valid("nonsense"));
 }
