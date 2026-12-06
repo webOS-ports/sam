@@ -138,6 +138,30 @@ TEST(LegacyAppinfoTest, IntegersAreWholeNumbersOnly)
     }
 }
 
+// fastUpload's "keywords": "upload": one string where the schema asks for a list.
+TEST(LegacyAppinfoTest, ALoneStringIsAListOfOne)
+{
+    JValue appinfo = parse(R"({"id":"com.example.old","title":"Old","main":"index.html","icon":"icon.png",
+        "type":"web","version":"1.0.0","keywords":"upload"})");
+    ASSERT_FALSE(validates(appinfo));
+
+    EXPECT_EQ(vector<string>{ "keywords" }, LegacyAppinfo::normalize(appinfo, schemaDoc(), ""));
+    ASSERT_TRUE(appinfo["keywords"].isArray());
+    ASSERT_EQ(1, appinfo["keywords"].arraySize());
+    EXPECT_EQ("upload", appinfo["keywords"][0].asString());
+    EXPECT_TRUE(validates(appinfo));
+
+    // a list is left as it is, and only a list of strings takes one
+    JValue list = parse(R"({"keywords":["a","b"]})");
+    EXPECT_TRUE(LegacyAppinfo::normalize(list, schemaDoc(), "").empty());
+    const JValue doc = parse(R"({"properties":{"counts":{"type":"array","items":{"type":"integer"}},
+        "any":{"type":"array"}}})");
+    JValue other = parse(R"({"counts":"3","any":"x"})");
+    EXPECT_TRUE(LegacyAppinfo::normalize(other, doc, "").empty());
+    EXPECT_TRUE(other["counts"].isString());
+    EXPECT_TRUE(other["any"].isString());
+}
+
 // webOS defaulted the icon to icon.png in the app folder (Spaz, Newsroom, Snes9x).
 TEST(LegacyAppinfoTest, AMissingIconIsTheFoldersIconPng)
 {
