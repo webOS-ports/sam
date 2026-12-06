@@ -113,6 +113,15 @@ vector<string> normalize(JValue& appinfo, const JValue& schemaDoc, const string&
                 double d = 0;
                 if (parseNumber(v, d))
                     fixes.emplace_back(key, JValue(d));
+            } else if (t == "array") {
+                // "keywords": "upload" (fastUpload): one item, where the
+                // schema asks for a list of strings
+                const JValue items = props[key]["items"];
+                if (items.isObject() && items["type"].isString() && items["type"].asString() == "string") {
+                    JValue one = Array();
+                    one.append(JValue(v));
+                    fixes.emplace_back(key, one);
+                }
             }
         }
         for (auto& fix : fixes) {

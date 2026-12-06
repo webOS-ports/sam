@@ -39,6 +39,8 @@ namespace LegacyAppinfo {
  *    (schemaDoc, the schema file read as plain JSON) types that key boolean;
  *  - a top-level string holding a whole decimal number, where it types the key
  *    number or integer (integer: no fraction or exponent);
+ *  - a top-level string where it types the key an array of strings: an
+ *    array holding that one string ("keywords": "upload");
  *  - no "icon" while folderPath holds icon.png: "icon.png".
  * Nothing else is touched; the caller validates the result against the schema
  * as it would any appinfo.json.
