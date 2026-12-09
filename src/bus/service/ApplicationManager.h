@@ -111,6 +111,7 @@ public:
     void postGetForegroundAppInfo(bool isOverlayEvent);
     void postListApps(AppDescriptionPtr appDesc, const string& change, const string& changeReason);
     void postListLaunchPoints(LaunchPointPtr launchPoint, string change);
+    void postSettingsLaunchPoints();
     void postRunning(RunningAppPtr runningApp);
 
     // make

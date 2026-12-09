@@ -54,6 +54,14 @@ public:
     bool isExist(const string& launchPointId);
     void toJson(JValue& json);
 
+    // Every launch point, for a caller that must walk the whole list - e.g.
+    // re-posting the Settings launch points when the unified-settings tweak
+    // flips. Read-only; the list owns its entries.
+    const list<LaunchPointPtr>& getAll() const
+    {
+        return m_list;
+    }
+
 private:
     string generateLaunchPointId(LaunchPointType type, const string& appId);
 
