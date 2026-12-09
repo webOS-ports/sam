@@ -186,12 +186,10 @@ public:
         return m_appDesc->isUnmovable();
     }
 
-    bool isVisible() const
-    {
-        if (m_type == LaunchPointType::LaunchPoint_BOOKMARK)
-            return true;
-        return m_appDesc->isVisible();
-    }
+    // Defined in LaunchPoint.cpp: besides the app's own "visible" flag, it
+    // honours the unified-settings tweak (Tweaks::isSettingsAppVisible), which
+    // shows either the one unified Settings app or the per-category apps.
+    bool isVisible() const;
 
     void toJson(JValue& json) const;
 

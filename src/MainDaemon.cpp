@@ -35,6 +35,7 @@
 #include "bus/client/NativeContainer.h"
 #include "bus/client/Notification.h"
 #include "bus/client/SettingService.h"
+#include "bus/client/Tweaks.h"
 #include "bus/client/WAM.h"
 #include "bus/service/ApplicationManager.h"
 #include "conf/RuntimeInfo.h"
@@ -76,10 +77,14 @@ void MainDaemon::initialize()
     NativeContainer::getInstance().initialize();
     Notification::getInstance().initialize();
     SettingService::getInstance().initialize();
+    Tweaks::getInstance().initialize();
     WAM::getInstance().initialize();
 
     Bootd::getInstance().EventGetBootStatus.connect(boost::bind(&MainDaemon::onGetBootStatus, this, boost::placeholders::_1));
     Configd::getInstance().EventGetConfigs.connect(boost::bind(&MainDaemon::onGetConfigs, this, boost::placeholders::_1));
+    // When the unified-settings tweak flips, re-announce the Settings launch
+    // points so the launcher swaps between the unified app and the categories.
+    Tweaks::getInstance().EventUnifiedSettingsChanged.connect(boost::bind(&ApplicationManager::postSettingsLaunchPoints, &ApplicationManager::getInstance()));
 }
 
 void MainDaemon::finalize()
@@ -92,6 +97,7 @@ void MainDaemon::finalize()
     MemoryManager::getInstance().finalize();
     Notification::getInstance().finalize();
     SettingService::getInstance().finalize();
+    Tweaks::getInstance().finalize();
     WAM::getInstance().finalize();
 
     ApplicationManager::getInstance().detach();

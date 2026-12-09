@@ -26,6 +26,7 @@
 #include "bus/client/AppInstallService.h"
 #include "bus/client/DB8.h"
 #include "bus/client/LSM.h"
+#include "bus/client/Tweaks.h"
 #include "conf/SAMConf.h"
 #include "manager/PolicyManager.h"
 #include "SchemaChecker.h"
@@ -992,7 +993,10 @@ void ApplicationManager::postListLaunchPoints(LaunchPointPtr launchPoint, string
 {
     if (!m_enableSubscription) return;
 
-    if (launchPoint != nullptr && !launchPoint->isVisible())
+    // An invisible launch point is normally not announced, but a "removed"
+    // still must be: when the unified-settings tweak hides an app, the launcher
+    // has to be told to drop the one it was already showing.
+    if (launchPoint != nullptr && !launchPoint->isVisible() && change != "removed")
         return;
 
     pbnjson::JValue subscriptionPayload = pbnjson::Object();
@@ -1013,6 +1017,19 @@ void ApplicationManager::postListLaunchPoints(LaunchPointPtr launchPoint, string
 
     Logger::logSubscriptionPost(getClassName(), __FUNCTION__, *m_listLaunchPointsPoint, subscriptionPayload);
     m_listLaunchPointsPoint->post(subscriptionPayload.stringify().c_str());
+}
+
+void ApplicationManager::postSettingsLaunchPoints()
+{
+    // The unified-settings tweak changed: tell launchPointChanges subscribers
+    // the new state of each Settings launch point - "added" for the ones now
+    // shown, "removed" for the ones now hidden - so the launcher swaps between
+    // the single unified app and the per-category apps without a restart.
+    for (const auto& launchPoint : LaunchPointList::getInstance().getAll()) {
+        if (!Tweaks::isSettingsFamily(launchPoint->getAppId()))
+            continue;
+        postListLaunchPoints(launchPoint, launchPoint->isVisible() ? "added" : "removed");
+    }
 }
 
 void ApplicationManager::postRunning(RunningAppPtr runningApp)

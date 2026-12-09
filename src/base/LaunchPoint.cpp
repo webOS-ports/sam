@@ -16,7 +16,19 @@
 
 #include "base/LaunchPoint.h"
 #include "bus/client/DB8.h"
+#include "bus/client/Tweaks.h"
 #include "util/JValueUtil.h"
+
+bool LaunchPoint::isVisible() const
+{
+    if (m_type == LaunchPointType::LaunchPoint_BOOKMARK)
+        return true;
+    if (!m_appDesc->isVisible())
+        return false;
+    // The unified-settings tweak hides either the one unified Settings app or
+    // the per-category apps; every other app is unaffected.
+    return Tweaks::getInstance().isSettingsAppVisible(m_appDesc->getAppId());
+}
 
 string LaunchPoint::toString(const LaunchPointType type)
 {
