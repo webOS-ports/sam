@@ -139,6 +139,14 @@ void LaunchPoint::toJson(JValue& json) const
     json.put("launchPointId", getLaunchPointId());
     json.put("lptype", toString(m_type));
 
+    // What the launch point is, not what its app is. The JSON starts as the app's appinfo,
+    // where a system app has removable false and systemApp true (AppDescription::scan); a
+    // bookmark of it (addLaunchPoint) can be removed and is no system app, as isRemovable()
+    // and isSystemApp() say and removeLaunchPoint enforces. Reporting the app's values made
+    // launchers refuse to delete such an icon.
+    json.put("removable", isRemovable());
+    json.put("systemApp", isSystemApp());
+
     // Need to convert fullpath
     json.put("favicon", getFavicon());
     json.put("icon", getIcon());
