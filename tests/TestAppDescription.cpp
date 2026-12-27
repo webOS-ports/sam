@@ -115,6 +115,35 @@ TEST_F(AppDescriptionScanTest, ScansASyntheticApplication)
                                          "check it against ApplicationDescription.schema";
 }
 
+TEST_F(AppDescriptionScanTest, LaunchMemoryComesFromRequiredMemory)
+{
+    AppDescriptionPtr appDesc = scanApp("com.webos.app.small",
+        R"({"id":"com.webos.app.small","title":"Small","main":"index.html","icon":"icon.png","type":"web","version":"1.0.0","requiredMemory":20})");
+
+    ASSERT_TRUE(appDesc->isScanned());
+    EXPECT_EQ(20, appDesc->getRequiredMemory());
+    EXPECT_EQ(20, appDesc->getLaunchMemory());
+}
+
+TEST_F(AppDescriptionScanTest, LaunchMemoryDefaultsTo150WithoutRequiredMemory)
+{
+    AppDescriptionPtr appDesc = scanApp("com.webos.app.plain",
+        R"({"id":"com.webos.app.plain","title":"Plain","main":"index.html","icon":"icon.png","type":"web","version":"1.0.0"})");
+
+    ASSERT_TRUE(appDesc->isScanned());
+    EXPECT_EQ(0, appDesc->getRequiredMemory());
+    EXPECT_EQ(150, appDesc->getLaunchMemory());
+}
+
+TEST_F(AppDescriptionScanTest, LaunchMemoryIgnoresANonPositiveRequiredMemory)
+{
+    AppDescriptionPtr appDesc = scanApp("com.webos.app.zero",
+        R"({"id":"com.webos.app.zero","title":"Zero","main":"index.html","icon":"icon.png","type":"web","version":"1.0.0","requiredMemory":0})");
+
+    ASSERT_TRUE(appDesc->isScanned());
+    EXPECT_EQ(150, appDesc->getLaunchMemory());
+}
+
 TEST_F(AppDescriptionScanTest, ParsesAThreeComponentVersion)
 {
     AppDescriptionPtr appDesc = scanApp("com.webos.app.test",

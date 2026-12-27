@@ -201,6 +201,14 @@ public:
         return requiredMemory;
     }
 
+    // MiB to ask the memory manager for before a launch
+    int getLaunchMemory() const
+    {
+        static const int DEFAULT_LAUNCH_MEMORY = 150;
+        int requiredMemory = getRequiredMemory();
+        return requiredMemory > 0 ? requiredMemory : DEFAULT_LAUNCH_MEMORY;
+    }
+
     const string& getSplashBackground() const
     {
         return m_absSplashBackground;
