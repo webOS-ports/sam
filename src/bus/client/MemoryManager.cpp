@@ -88,8 +88,7 @@ void MemoryManager::requireMemory(RunningAppPtr runningApp, LunaTaskPtr lunaTask
         return;
     }
 
-    // TODO : 150MB should be extended based on appinfo.json
-    requestPayload.put("requiredMemory", 150);
+    requestPayload.put("requiredMemory", runningApp->getLaunchPoint()->getAppDesc()->getLaunchMemory());
 
     LSErrorSafe error;
     LSMessageToken token = 0;
