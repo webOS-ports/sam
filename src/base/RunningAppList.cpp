@@ -383,6 +383,15 @@ bool RunningAppList::isTransition(bool devmodeOnly)
     return false;
 }
 
+bool RunningAppList::isForegroundWebprocess(const string& webprocessid)
+{
+    for (auto it = m_map.begin(); it != m_map.end(); ++it) {
+        if ((*it).second->getWebprocessid() == webprocessid &&
+            (*it).second->getLifeStatus() == LifeStatus::LifeStatus_FOREGROUND) return true;
+    }
+    return false;
+}
+
 void RunningAppList::toJson(JValue& array, bool devmodeOnly)
 {
     if (!array.isArray())

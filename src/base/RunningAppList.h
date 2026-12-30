@@ -58,6 +58,7 @@ public:
 
     bool setConext(AppType type, const int context);
     bool isTransition(bool devmodeOnly);
+    bool isForegroundWebprocess(const string& webprocessid);
     void toJson(JValue& array, bool devmodeOnly = false);
 
 private:

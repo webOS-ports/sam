@@ -160,10 +160,7 @@ public:
     {
         return m_webprocessid;
     }
-    void setWebprocid(const string& webprocid)
-    {
-        m_webprocessid = webprocid;
-    }
+    void setWebprocid(const string& webprocid);
 
     bool isRegistered()
     {
@@ -190,6 +187,15 @@ public:
         return (m_lifeStatus == LifeStatus::LifeStatus_LAUNCHING || m_lifeStatus == LifeStatus::LifeStatus_RELAUNCHING)
             && (m_nativePocess.getPid() > 0 || !m_webprocessid.empty());
     }
+
+    // How readily the kernel may kill an app in this state when memory runs
+    // out: its oom_score_adj. OOM_ADJ_KEEP leaves the process as it is.
+    static const int OOM_ADJ_FOREGROUND = 0;
+    static const int OOM_ADJ_BACKGROUND = 200;
+    static const int OOM_ADJ_KEPT_RUNNING = -500; // as the system services
+    static const int OOM_ADJ_KEEP = -1001;
+    static int getOomScoreAdj(LifeStatus status, const string& windowType, bool keptRunning);
+    void updateOomScoreAdj();
 
     void loadRequestPayload(const JValue requestPayload)
     {

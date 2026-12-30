@@ -16,6 +16,9 @@
 
 #include "RunningApp.h"
 
+#include <fstream>
+
+#include "base/RunningAppList.h"
 #include "bus/client/AbsLifeHandler.h"
 #include "bus/service/ApplicationManager.h"
 #include "conf/SAMConf.h"
@@ -123,6 +126,68 @@ int RunningApp::getDisplayId(const string& instanceId)
     if (displayId < 0 || displayId > 10)
         displayId = 0;
     return displayId;
+}
+
+int RunningApp::getOomScoreAdj(LifeStatus status, const string& windowType, bool keptRunning)
+{
+    // The launcher and the system UI are part of the system.
+    if (windowType == "system_ui")
+        return OOM_ADJ_KEEP;
+
+    // Calls only ring while the Phone app runs, for one.
+    if (keptRunning)
+        return OOM_ADJ_KEPT_RUNNING;
+
+    switch (status) {
+    case LifeStatus::LifeStatus_SPLASHED:
+    case LifeStatus::LifeStatus_LAUNCHING:
+    case LifeStatus::LifeStatus_RELAUNCHING:
+    case LifeStatus::LifeStatus_FOREGROUND:
+        return OOM_ADJ_FOREGROUND;
+
+    case LifeStatus::LifeStatus_PRELOADED:
+    case LifeStatus::LifeStatus_BACKGROUND:
+    case LifeStatus::LifeStatus_PAUSED:
+        return OOM_ADJ_BACKGROUND;
+
+    default:
+        return OOM_ADJ_KEEP;
+    }
+}
+
+void RunningApp::updateOomScoreAdj()
+{
+    int adj = getOomScoreAdj(m_lifeStatus, m_launchPoint->getAppDesc()->getDefaultWindowType(),
+                             SAMConf::isKeptRunning(getAppId()));
+    if (adj == OOM_ADJ_KEEP)
+        return;
+
+    string pid;
+    if (m_launchPoint->getAppDesc()->getAppType() == AppType::AppType_Web) {
+        // The renderer, never getProcessId(): that is WebAppMgr itself.
+        pid = m_webprocessid;
+        // Web apps can share a renderer. The one on the screen decides.
+        if (adj == OOM_ADJ_BACKGROUND && RunningAppList::getInstance().isForegroundWebprocess(m_webprocessid))
+            adj = OOM_ADJ_FOREGROUND;
+    } else if (getProcessId() > 0) {
+        pid = std::to_string(getProcessId());
+    }
+    // WAM reports "0" while the renderer is still starting.
+    if (pid.empty() || pid == "0" || pid.find_first_not_of("0123456789") != string::npos)
+        return;
+
+    std::ofstream file("/proc/" + pid + "/oom_score_adj");
+    file << adj << std::flush;
+    if (!file)
+        Logger::warning(CLASS_NAME, __FUNCTION__, m_instanceId, "Failed to set oom_score_adj of " + pid);
+}
+
+void RunningApp::setWebprocid(const string& webprocid)
+{
+    if (m_webprocessid == webprocid)
+        return;
+    m_webprocessid = webprocid;
+    updateOomScoreAdj();
 }
 
 RunningApp::RunningApp(LaunchPointPtr launchPoint)
@@ -239,6 +304,7 @@ void RunningApp::setLifeStatus(LifeStatus lifeStatus)
     Logger::info(CLASS_NAME, __FUNCTION__, m_instanceId,
                  Logger::format("Changed: %s (%s ==> %s)", getAppId().c_str(), toString(m_lifeStatus), toString(lifeStatus)));
     m_lifeStatus = lifeStatus;
+    updateOomScoreAdj();
 
     // Normally, transition should be completed within timeout sec
     // However, sometimes, it takes more than 10 seconds to launch the target app.

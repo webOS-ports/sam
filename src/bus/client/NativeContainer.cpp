@@ -283,6 +283,8 @@ void NativeContainer::launch(RunningAppPtr runningApp, LunaTaskPtr lunaTask)
         return;
     }
 
+    // Its status was set before it had a process. A hidden app may never change it again.
+    runningApp->updateOomScoreAdj();
     g_child_watch_add(runningApp->getLinuxProcess().getPid(), onKillChildProcess, nullptr);
     runningApp->getLinuxProcess().track();
 

@@ -76,11 +76,90 @@ bool WAM::onListRunningApps(LSHandle* sh, LSMessage* message, void* context)
         runningApp->setContext(CONTEXT_RUNNING);
     }
     RunningAppList::getInstance().removeAllByConext(AppType::AppType_Web, CONTEXT_STOP);
+
+    getInstance().m_refreshCount = 0;
+    getInstance().refreshIfPidIsMissing(running);
+    return true;
+}
+
+void WAM::refreshIfPidIsMissing(const JValue& running)
+{
+    if (m_refreshTimer != 0 || m_refreshCount >= REFRESH_LIMIT)
+        return;
+
+    const int size = running.arraySize();
+    for (int i = 0; i < size; i++) {
+        string webprocessid = "";
+        if (JValueUtil::getValue(running[i], "webprocessid", webprocessid) && webprocessid == "0") {
+            ++m_refreshCount;
+            m_refreshTimer = g_timeout_add(REFRESH_INTERVAL, onRefreshRunningApps, nullptr);
+            return;
+        }
+    }
+}
+
+gboolean WAM::onRefreshRunningApps(gpointer context)
+{
+    WAM& self = getInstance();
+    static const string method = string("luna://") + self.getName() + string("/listRunningApps");
+
+    self.m_refreshTimer = 0;
+    if (!self.isConnected())
+        return G_SOURCE_REMOVE;
+
+    JValue requestPayload = pbnjson::Object();
+    requestPayload.put("includeSysApps", true);
+
+    LSErrorSafe error;
+    if (!LSCallOneReply(
+        ApplicationManager::getInstance().get(),
+        method.c_str(),
+        requestPayload.stringify().c_str(),
+        onRefreshedRunningApps,
+        nullptr,
+        nullptr,
+        &error
+    )) {
+        Logger::warning(self.getClassName(), __FUNCTION__, "Failed to ask for the running apps");
+    }
+    return G_SOURCE_REMOVE;
+}
+
+bool WAM::onRefreshedRunningApps(LSHandle* sh, LSMessage* message, void* context)
+{
+    Message response(message);
+    JValue responsePayload = JDomParser::fromString(response.getPayload());
+    Logger::logCallResponse(getInstance().getClassName(), __FUNCTION__, response, responsePayload);
+
+    JValue running = pbnjson::Array();
+    if (response.isHubError() || !JValueUtil::getValue(responsePayload, "running", running))
+        return false;
+
+    // Only the pids. This may be older than what SAM knows by now, so it must
+    // not add or remove an app: that is for onListRunningApps().
+    const int size = running.arraySize();
+    for (int i = 0; i < size; i++) {
+        string instanceId = "";
+        string webprocessid = "";
+        JValueUtil::getValue(running[i], "instanceId", instanceId);
+        JValueUtil::getValue(running[i], "webprocessid", webprocessid);
+        if (webprocessid.empty() || webprocessid == "0")
+            continue;
+
+        RunningAppPtr runningApp = RunningAppList::getInstance().getByInstanceId(instanceId);
+        if (runningApp == nullptr || runningApp->getWebprocessid() == webprocessid)
+            continue;
+        runningApp->setWebprocid(webprocessid);
+        ApplicationManager::getInstance().postRunning(runningApp);
+    }
+    getInstance().refreshIfPidIsMissing(running);
     return true;
 }
 
 WAM::WAM()
-    : AbsLunaClient("com.palm.webappmanager")
+    : AbsLunaClient("com.palm.webappmanager"),
+      m_refreshTimer(0),
+      m_refreshCount(0)
 {
     setClassName("WAM");
 }
@@ -96,6 +175,8 @@ void WAM::onInitialzed()
 
 void WAM::onFinalized()
 {
+    if (m_refreshTimer != 0)
+        g_source_remove(m_refreshTimer);
     releaseCall(m_listRunningAppsCall);
     releaseCall(m_discardCodeCacheCall);
 }

@@ -57,6 +57,14 @@ private:
     static const int CONTEXT_RUNNING = 1;
 
     static bool onListRunningApps(LSHandle* sh, LSMessage* message, void* context);
+    // WAM reports an app before its renderer runs, with "0" for its pid, and does
+    // not post the list again once it does: ask for it.
+    void refreshIfPidIsMissing(const JValue& running);
+    static gboolean onRefreshRunningApps(gpointer context);
+    static bool onRefreshedRunningApps(LSHandle* sh, LSMessage* message, void* context);
+    static const guint REFRESH_INTERVAL = 1000;
+    static const int REFRESH_LIMIT = 30;
+
     static bool onDiscardCodeCache(LSHandle* sh, LSMessage* message, void* context);
     static bool onLaunchApp(LSHandle* sh, LSMessage* message, void* context);
     static bool onPauseApp(LSHandle* sh, LSMessage* message, void* context);
@@ -66,6 +74,8 @@ private:
 
     Call m_listRunningAppsCall;
     Call m_discardCodeCacheCall;
+    guint m_refreshTimer;
+    int m_refreshCount;
 
 };
 

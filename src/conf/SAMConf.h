@@ -149,6 +149,10 @@ public:
 
     /** READ WRIETE CONFIGS **/
 
+    // Whether LunaAppManager keeps this app running ([KeepAlive] in luna.conf). Not
+    // the same as isKeepAliveApp(), which makes WAM pause an app instead of closing it.
+    static bool isKeptRunning(const string& appId);
+
     bool isKeepAliveApp(const string& appId) const
     {
         JValue keepAliveApps;
