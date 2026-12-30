@@ -183,6 +183,14 @@ public:
         return RunningApp::isTransition(m_lifeStatus);
     }
 
+    // Launched and with a process, but not shown (yet). An app that starts
+    // hidden, like the launcher or the system UI, stays like this for good.
+    bool isLaunchedWithProcess() const
+    {
+        return (m_lifeStatus == LifeStatus::LifeStatus_LAUNCHING || m_lifeStatus == LifeStatus::LifeStatus_RELAUNCHING)
+            && (m_nativePocess.getPid() > 0 || !m_webprocessid.empty());
+    }
+
     void loadRequestPayload(const JValue requestPayload)
     {
         if (!JValueUtil::getValue(requestPayload, "noSplash", m_noSplash)) {

@@ -375,7 +375,9 @@ bool RunningAppList::isTransition(bool devmodeOnly)
             if ((*it).second->getLaunchPoint()->getAppDesc()->isDevmodeApp() &&
                 (*it).second->isTransition()) return true;
         } else {
-            if ((*it).second->isTransition()) return true;
+            // An app that was launched hidden never leaves LAUNCHING: waiting for
+            // it kept the list from every subscriber for good.
+            if ((*it).second->isTransition() && !(*it).second->isLaunchedWithProcess()) return true;
         }
     }
     return false;
