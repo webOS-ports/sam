@@ -180,22 +180,41 @@ public:
         return RunningApp::isTransition(m_lifeStatus);
     }
 
+    // A process id as text, as WAM gives a renderer's. It gives "0" while the
+    // renderer is still starting: that is no process.
+    static bool isPid(const string& pid);
+
     // Launched and with a process, but not shown (yet). An app that starts
     // hidden, like the launcher or the system UI, stays like this for good.
+    static bool isLaunchedWithProcess(LifeStatus status, pid_t pid, const string& webprocessid);
     bool isLaunchedWithProcess() const
     {
-        return (m_lifeStatus == LifeStatus::LifeStatus_LAUNCHING || m_lifeStatus == LifeStatus::LifeStatus_RELAUNCHING)
-            && (m_nativePocess.getPid() > 0 || !m_webprocessid.empty());
+        return isLaunchedWithProcess(m_lifeStatus, m_nativePocess.getPid(), m_webprocessid);
+    }
+
+    // Whether the "running" list has to wait for this app: it is on its way
+    // to another status and will get there.
+    static bool holdsRunningList(LifeStatus status, pid_t pid, const string& webprocessid);
+    bool holdsRunningList() const
+    {
+        return holdsRunningList(m_lifeStatus, m_nativePocess.getPid(), m_webprocessid);
     }
 
     // How readily the kernel may kill an app in this state when memory runs
     // out: its oom_score_adj. OOM_ADJ_KEEP leaves the process as it is.
     static const int OOM_ADJ_FOREGROUND = 0;
     static const int OOM_ADJ_BACKGROUND = 200;
-    static const int OOM_ADJ_KEPT_RUNNING = -500; // as the system services
+    static const int OOM_ADJ_SYSTEM = -500; // as the system services
     static const int OOM_ADJ_KEEP = -1001;
     static int getOomScoreAdj(LifeStatus status, const string& windowType, bool keptRunning);
-    void updateOomScoreAdj();
+    int getOomScoreAdj() const;
+    // The one of two that spares the process more. OOM_ADJ_KEEP has no say.
+    static int lowerOomScoreAdj(int a, int b);
+    // False for what is no pid, and when the process is gone.
+    static bool writeOomScoreAdj(const string& procPath, const string& pid, int adj);
+    void updateOomScoreAdj() const;
+    // Where the processes are, /proc. Tests point it at a directory of theirs.
+    static void setProcPath(const string& path);
 
     void loadRequestPayload(const JValue requestPayload)
     {

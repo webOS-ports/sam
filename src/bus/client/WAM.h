@@ -46,6 +46,11 @@ public:
 
     void killApp(RunningAppPtr runningApp, LunaTaskPtr lunaTask = nullptr);
 
+    // Whether an app of WAM's "running" list has no renderer pid yet.
+    static bool hasMissingPid(const JValue& running);
+    // One app of that list: its instance id and its renderer's pid, once it has one.
+    static bool getRefreshedPid(const JValue& app, string& instanceId, string& webprocessid);
+
 protected:
     // AbsLunaClient
     virtual void onInitialzed() override;

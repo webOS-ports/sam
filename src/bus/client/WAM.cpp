@@ -87,18 +87,39 @@ void WAM::refreshIfPidIsMissing(const JValue& running)
     if (m_refreshTimer != 0 || m_refreshCount >= REFRESH_LIMIT)
         return;
 
-    const int size = running.arraySize();
-    for (int i = 0; i < size; i++) {
-        string webprocessid = "";
-        if (JValueUtil::getValue(running[i], "webprocessid", webprocessid) && webprocessid == "0") {
-            ++m_refreshCount;
-            m_refreshTimer = g_timeout_add(REFRESH_INTERVAL, onRefreshRunningApps, nullptr);
-            return;
-        }
+    if (hasMissingPid(running)) {
+        ++m_refreshCount;
+        m_refreshTimer = g_timeout_add(REFRESH_INTERVAL, onRefreshRunningApps, nullptr);
     }
 }
 
-gboolean WAM::onRefreshRunningApps(gpointer context)
+bool WAM::hasMissingPid(const JValue& running)
+{
+    const int size = running.arraySize();
+    for (int i = 0; i < size; i++) {
+        string webprocessid = "";
+        if (JValueUtil::getValue(running[i], "webprocessid", webprocessid) && !RunningApp::isPid(webprocessid))
+            return true;
+    }
+    return false;
+}
+
+bool WAM::getRefreshedPid(const JValue& app, string& instanceId, string& webprocessid)
+{
+    string id = "";
+    string pid = "";
+    // WAM spells it "instanceId" in an answer and "instanceid" in a post.
+    if (!JValueUtil::getValue(app, "instanceId", id) && !JValueUtil::getValue(app, "instanceid", id))
+        return false;
+    if (id.empty() || !JValueUtil::getValue(app, "webprocessid", pid) || !RunningApp::isPid(pid))
+        return false;
+
+    instanceId = id;
+    webprocessid = pid;
+    return true;
+}
+
+gboolean WAM::onRefreshRunningApps(gpointer /* context */)
 {
     WAM& self = getInstance();
     static const string method = string("luna://") + self.getName() + string("/listRunningApps");
@@ -125,7 +146,7 @@ gboolean WAM::onRefreshRunningApps(gpointer context)
     return G_SOURCE_REMOVE;
 }
 
-bool WAM::onRefreshedRunningApps(LSHandle* sh, LSMessage* message, void* context)
+bool WAM::onRefreshedRunningApps(LSHandle* /* sh */, LSMessage* message, void* /* context */)
 {
     Message response(message);
     JValue responsePayload = JDomParser::fromString(response.getPayload());
@@ -141,12 +162,10 @@ bool WAM::onRefreshedRunningApps(LSHandle* sh, LSMessage* message, void* context
     for (int i = 0; i < size; i++) {
         string instanceId = "";
         string webprocessid = "";
-        JValueUtil::getValue(running[i], "instanceId", instanceId);
-        JValueUtil::getValue(running[i], "webprocessid", webprocessid);
-        if (webprocessid.empty() || webprocessid == "0")
+        if (!getRefreshedPid(running[i], instanceId, webprocessid))
             continue;
 
-        RunningAppPtr runningApp = RunningAppList::getInstance().getByInstanceId(instanceId);
+        const RunningAppPtr runningApp = RunningAppList::getInstance().getByInstanceId(instanceId);
         if (runningApp == nullptr || runningApp->getWebprocessid() == webprocessid)
             continue;
         runningApp->setWebprocid(webprocessid);

@@ -128,15 +128,44 @@ int RunningApp::getDisplayId(const string& instanceId)
     return displayId;
 }
 
+static string& procPath()
+{
+    static string path = "/proc";
+    return path;
+}
+
+void RunningApp::setProcPath(const string& path)
+{
+    procPath() = path;
+}
+
+bool RunningApp::isPid(const string& pid)
+{
+    return pid.find_first_not_of("0123456789") == string::npos && pid.find_first_not_of('0') != string::npos;
+}
+
+bool RunningApp::isLaunchedWithProcess(LifeStatus status, pid_t pid, const string& webprocessid)
+{
+    return (status == LifeStatus::LifeStatus_LAUNCHING || status == LifeStatus::LifeStatus_RELAUNCHING)
+        && (pid > 0 || isPid(webprocessid));
+}
+
+bool RunningApp::holdsRunningList(LifeStatus status, pid_t pid, const string& webprocessid)
+{
+    return isTransition(status) && !isLaunchedWithProcess(status, pid, webprocessid);
+}
+
 int RunningApp::getOomScoreAdj(LifeStatus status, const string& windowType, bool keptRunning)
 {
-    // The launcher and the system UI are part of the system.
+    // The launcher and the system UI are part of the system. They cannot just
+    // be left as they are: Chromium starts every renderer with 300, so theirs
+    // would be the first to go, before any app in the background.
     if (windowType == "system_ui")
-        return OOM_ADJ_KEEP;
+        return OOM_ADJ_SYSTEM;
 
     // Calls only ring while the Phone app runs, for one.
     if (keptRunning)
-        return OOM_ADJ_KEPT_RUNNING;
+        return OOM_ADJ_SYSTEM;
 
     switch (status) {
     case LifeStatus::LifeStatus_SPLASHED:
@@ -155,30 +184,48 @@ int RunningApp::getOomScoreAdj(LifeStatus status, const string& windowType, bool
     }
 }
 
-void RunningApp::updateOomScoreAdj()
+int RunningApp::getOomScoreAdj() const
 {
-    int adj = getOomScoreAdj(m_lifeStatus, m_launchPoint->getAppDesc()->getDefaultWindowType(),
-                             SAMConf::isKeptRunning(getAppId()));
-    if (adj == OOM_ADJ_KEEP)
-        return;
+    return getOomScoreAdj(m_lifeStatus, m_launchPoint->getAppDesc()->getDefaultWindowType(),
+                          SAMConf::isKeptRunning(getAppId()));
+}
 
+int RunningApp::lowerOomScoreAdj(int a, int b)
+{
+    if (a == OOM_ADJ_KEEP)
+        return b;
+    if (b == OOM_ADJ_KEEP)
+        return a;
+    return (a < b) ? a : b;
+}
+
+bool RunningApp::writeOomScoreAdj(const string& procPath, const string& pid, int adj)
+{
+    if (!isPid(pid))
+        return false;
+
+    std::ofstream file(procPath + "/" + pid + "/oom_score_adj");
+    file << adj << std::flush;
+    return static_cast<bool>(file);
+}
+
+void RunningApp::updateOomScoreAdj() const
+{
+    int adj = getOomScoreAdj();
     string pid;
     if (m_launchPoint->getAppDesc()->getAppType() == AppType::AppType_Web) {
         // The renderer, never getProcessId(): that is WebAppMgr itself.
         pid = m_webprocessid;
-        // Web apps can share a renderer. The one on the screen decides.
-        if (adj == OOM_ADJ_BACKGROUND && RunningAppList::getInstance().isForegroundWebprocess(m_webprocessid))
-            adj = OOM_ADJ_FOREGROUND;
+        // Web apps can share a renderer. The one that is to be spared most decides.
+        if (isPid(pid))
+            adj = RunningAppList::getInstance().getOomScoreAdjOfWebprocess(pid, adj);
     } else if (getProcessId() > 0) {
         pid = std::to_string(getProcessId());
     }
-    // WAM reports "0" while the renderer is still starting.
-    if (pid.empty() || pid == "0" || pid.find_first_not_of("0123456789") != string::npos)
+    if (adj == OOM_ADJ_KEEP || !isPid(pid))
         return;
 
-    std::ofstream file("/proc/" + pid + "/oom_score_adj");
-    file << adj << std::flush;
-    if (!file)
+    if (!writeOomScoreAdj(procPath(), pid, adj))
         Logger::warning(CLASS_NAME, __FUNCTION__, m_instanceId, "Failed to set oom_score_adj of " + pid);
 }
 
