@@ -206,7 +206,12 @@ public:
     static const int OOM_ADJ_BACKGROUND = 200;
     static const int OOM_ADJ_SYSTEM = -500; // as the system services
     static const int OOM_ADJ_KEEP = -1001;
-    static int getOomScoreAdj(LifeStatus status, const string& windowType, bool keptRunning);
+    // An app that is being launched counts as the one on the screen, as it is
+    // about to be. One that is not shown after this long (the display is off,
+    // or it was launched for something else to show) is in the background.
+    // 30 seconds is the slowest launch known here (see setLifeStatus()).
+    static const guint OOM_LAUNCH_GRACE = 30000; // 30 seconds
+    static int getOomScoreAdj(LifeStatus status, const string& windowType, bool keptRunning, bool launchGraceOver = false);
     int getOomScoreAdj() const;
     // The one of two that spares the process more. OOM_ADJ_KEEP has no say.
     static int lowerOomScoreAdj(int a, int b);
@@ -350,6 +355,10 @@ private:
     void startKillingTimer(guint timeout);
     void stopKillingTimer();
 
+    static gboolean onLaunchGraceOver(gpointer context);
+    void startLaunchGrace();
+    void stopLaunchGrace();
+
     LaunchPointPtr m_launchPoint;
 
     string m_instanceId;
@@ -363,6 +372,8 @@ private:
     bool m_isFirstLaunch;
     long long m_startTime;
     guint m_killingTimer;
+    guint m_launchGraceTimer;
+    bool m_launchGraceOver;
 
     // initial parameter
     string m_preload;

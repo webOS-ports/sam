@@ -155,7 +155,7 @@ bool RunningApp::holdsRunningList(LifeStatus status, pid_t pid, const string& we
     return isTransition(status) && !isLaunchedWithProcess(status, pid, webprocessid);
 }
 
-int RunningApp::getOomScoreAdj(LifeStatus status, const string& windowType, bool keptRunning)
+int RunningApp::getOomScoreAdj(LifeStatus status, const string& windowType, bool keptRunning, bool launchGraceOver)
 {
     // The launcher and the system UI are part of the system. They cannot just
     // be left as they are: Chromium starts every renderer with 300, so theirs
@@ -171,6 +171,10 @@ int RunningApp::getOomScoreAdj(LifeStatus status, const string& windowType, bool
     case LifeStatus::LifeStatus_SPLASHED:
     case LifeStatus::LifeStatus_LAUNCHING:
     case LifeStatus::LifeStatus_RELAUNCHING:
+        // It only gets to the foreground once it is shown: launched with the
+        // display off, it would keep the foreground's score for as long as it runs.
+        return launchGraceOver ? OOM_ADJ_BACKGROUND : OOM_ADJ_FOREGROUND;
+
     case LifeStatus::LifeStatus_FOREGROUND:
         return OOM_ADJ_FOREGROUND;
 
@@ -187,7 +191,7 @@ int RunningApp::getOomScoreAdj(LifeStatus status, const string& windowType, bool
 int RunningApp::getOomScoreAdj() const
 {
     return getOomScoreAdj(m_lifeStatus, m_launchPoint->getAppDesc()->getDefaultWindowType(),
-                          SAMConf::isKeptRunning(getAppId()));
+                          SAMConf::isKeptRunning(getAppId()), m_launchGraceOver);
 }
 
 int RunningApp::lowerOomScoreAdj(int a, int b)
@@ -246,6 +250,8 @@ RunningApp::RunningApp(LaunchPointPtr launchPoint)
       m_lifeStatus(LifeStatus::LifeStatus_STOP),
       m_isFirstLaunch(true),
       m_killingTimer(0),
+      m_launchGraceTimer(0),
+      m_launchGraceOver(false),
       m_keepAlive(false),
       m_noSplash(true),
       m_spinner(true),
@@ -261,6 +267,7 @@ RunningApp::RunningApp(LaunchPointPtr launchPoint)
 RunningApp::~RunningApp()
 {
     stopKillingTimer();
+    stopLaunchGrace();
 }
 
 void RunningApp::registerApp(LunaTaskPtr lunaTask)
@@ -351,6 +358,12 @@ void RunningApp::setLifeStatus(LifeStatus lifeStatus)
     Logger::info(CLASS_NAME, __FUNCTION__, m_instanceId,
                  Logger::format("Changed: %s (%s ==> %s)", getAppId().c_str(), toString(m_lifeStatus), toString(lifeStatus)));
     m_lifeStatus = lifeStatus;
+    if (m_lifeStatus == LifeStatus::LifeStatus_SPLASHED ||
+        m_lifeStatus == LifeStatus::LifeStatus_LAUNCHING ||
+        m_lifeStatus == LifeStatus::LifeStatus_RELAUNCHING)
+        startLaunchGrace();
+    else
+        stopLaunchGrace();
     updateOomScoreAdj();
 
     // Normally, transition should be completed within timeout sec
@@ -390,6 +403,31 @@ gboolean RunningApp::onKillingTimer(gpointer context)
 
     // It tries to kill the app continually
     return G_SOURCE_CONTINUE;
+}
+
+gboolean RunningApp::onLaunchGraceOver(gpointer context)
+{
+    // The destructor removes the timer, so the app is still there.
+    RunningApp* self = static_cast<RunningApp*>(context);
+    self->m_launchGraceTimer = 0;
+    self->m_launchGraceOver = true;
+    self->updateOomScoreAdj();
+    return G_SOURCE_REMOVE;
+}
+
+void RunningApp::startLaunchGrace()
+{
+    stopLaunchGrace();
+    m_launchGraceTimer = g_timeout_add(OOM_LAUNCH_GRACE, onLaunchGraceOver, this);
+}
+
+void RunningApp::stopLaunchGrace()
+{
+    if (m_launchGraceTimer > 0) {
+        g_source_remove(m_launchGraceTimer);
+        m_launchGraceTimer = 0;
+    }
+    m_launchGraceOver = false;
 }
 
 void RunningApp::startKillingTimer(guint timeout)

@@ -40,6 +40,24 @@ TEST(OomScoreAdj, SystemUiIsSparedLikeAService)
     }
 }
 
+// An app only gets to the foreground once it is shown. Launched while the
+// display is off it stays "launching", and kept the foreground's score for as
+// long as it ran.
+TEST(OomScoreAdj, AnAppThatIsNotShownAfterItsLaunchIsInTheBackground)
+{
+    const int foreground = RunningApp::getOomScoreAdj(LifeStatus::LifeStatus_FOREGROUND, "card", false);
+    const int background = RunningApp::getOomScoreAdj(LifeStatus::LifeStatus_BACKGROUND, "card", false);
+    for (auto status : { LifeStatus::LifeStatus_SPLASHED, LifeStatus::LifeStatus_LAUNCHING, LifeStatus::LifeStatus_RELAUNCHING }) {
+        EXPECT_EQ(foreground, RunningApp::getOomScoreAdj(status, "card", false, false)) << RunningApp::toString(status);
+        EXPECT_EQ(background, RunningApp::getOomScoreAdj(status, "card", false, true)) << RunningApp::toString(status);
+    }
+    // Once shown it is the one on the screen, however long that took.
+    EXPECT_EQ(foreground, RunningApp::getOomScoreAdj(LifeStatus::LifeStatus_FOREGROUND, "card", false, true));
+    // And what is spared like a service stays so.
+    EXPECT_EQ(-500, RunningApp::getOomScoreAdj(LifeStatus::LifeStatus_LAUNCHING, "system_ui", false, true));
+    EXPECT_EQ(-500, RunningApp::getOomScoreAdj(LifeStatus::LifeStatus_LAUNCHING, "card", true, true));
+}
+
 TEST(OomScoreAdj, AClosingAppIsLeftAlone)
 {
     const int keep = RunningApp::OOM_ADJ_KEEP;

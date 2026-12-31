@@ -87,7 +87,7 @@ regression shows up as a failing test rather than as a field report:
 | `SAMConfSymlinkTest` | A symlink at the read-write `sam-conf.json`, or at `$HOME/.config` above it, is neither read nor written through (the audit's "truncated to `{}`"). |
 | `SignalHandlerTest` | That signals arrive as main-loop events and not through a handler: no `sigaction` handler installed, the handled set blocked, `SIGPIPE` left at `SIG_IGN`, and a raised `SIGTERM` read back off the signalfd instead of killing the process. |
 | `LunaTaskTest` | `hasErrorCallback()` reports the error callback, not the success one. It tested the wrong member, so `PolicyManager::pre()` never set a default error callback and a failed close was never answered. |
-| `OomScoreAdj` | Which `oom_score_adj` an app gets: background above foreground, the system UI and `[KeepAlive]` apps spared like a service (left alone, the launcher's renderer kept Chromium's 300 and went first), and the most spared app deciding for a shared renderer. |
+| `OomScoreAdj` | Which `oom_score_adj` an app gets: background above foreground, the system UI and `[KeepAlive]` apps spared like a service (left alone, the launcher's renderer kept Chromium's 300 and went first), the most spared app deciding for a shared renderer, and an app that is not shown within 30 seconds of its launch counting as a background app. |
 | `OomScoreAdjWriteTest`, `RunningAppOomTest` | SAM writes the score as root to a path built from the pid WAM gave: only digits and not `0` make a pid. A web app's score goes to its renderer, never to its own pid, which is WebAppMgr. |
 | `KeptRunningTest` | The `[KeepAlive]` list is read as LunaAppManager reads it: a later file's list replaces an earlier one's. |
 | `OomScoreAdjSpawnTest` | A spawned app starts with 0 instead of inheriting SAM's -1000. Needs root, so it is skipped on a build host: it runs on a device. |
@@ -117,7 +117,8 @@ post on the bus: a test cannot give an app a status or put it in the list. So
 `RunningAppList::isTransition()` and `getOomScoreAdjOfWebprocess()` are only
 tested through the static functions they call (`holdsRunningList()`,
 `lowerOomScoreAdj()`), `updateOomScoreAdj()` only for apps whose score does not
-depend on their status, and WAM's timer and its `listRunningApps` call not at all.
+depend on their status, and the timers (WAM's and its `listRunningApps` call, the
+one that ends a launch's 30 seconds as the app in front) not at all.
 
 Nothing here starts the daemon. `sam` registering on the bus, answering
 `launch`, and driving an application through its lifecycle are all untested by
