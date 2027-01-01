@@ -58,6 +58,9 @@ public:
 
     bool setConext(AppType type, const int context);
     bool isTransition(bool devmodeOnly);
+    // What a renderer gets that this and maybe other apps run in: of adj and
+    // what each of those apps wants, the one that spares it most.
+    int getOomScoreAdjOfWebprocess(const string& webprocessid, int adj);
     void toJson(JValue& array, bool devmodeOnly = false);
 
 private:

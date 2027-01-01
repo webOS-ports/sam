@@ -17,7 +17,9 @@
 #ifndef __CONF_SAM_FONF_H__
 #define __CONF_SAM_FONF_H__
 
+#include <set>
 #include <string>
+#include <vector>
 #include <pbnjson.hpp>
 
 #include "Environment.h"
@@ -148,6 +150,13 @@ public:
     }
 
     /** READ WRIETE CONFIGS **/
+
+    // Whether LunaAppManager keeps this app running ([KeepAlive] in luna.conf). Not
+    // the same as isKeepAliveApp(), which makes WAM pause an app instead of closing it.
+    static bool isKeptRunning(const string& appId);
+    // The [KeepAlive] Applications of these files. A later file's list replaces an
+    // earlier one's, as LunaAppManager reads them.
+    static set<string> readKeptRunning(const vector<string>& paths);
 
     bool isKeepAliveApp(const string& appId) const
     {

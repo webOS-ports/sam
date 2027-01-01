@@ -16,6 +16,9 @@
 
 #include "RunningApp.h"
 
+#include <fstream>
+
+#include "base/RunningAppList.h"
 #include "bus/client/AbsLifeHandler.h"
 #include "bus/service/ApplicationManager.h"
 #include "conf/SAMConf.h"
@@ -125,6 +128,119 @@ int RunningApp::getDisplayId(const string& instanceId)
     return displayId;
 }
 
+static string& procPath()
+{
+    static string path = "/proc";
+    return path;
+}
+
+void RunningApp::setProcPath(const string& path)
+{
+    procPath() = path;
+}
+
+bool RunningApp::isPid(const string& pid)
+{
+    return pid.find_first_not_of("0123456789") == string::npos && pid.find_first_not_of('0') != string::npos;
+}
+
+bool RunningApp::isLaunchedWithProcess(LifeStatus status, pid_t pid, const string& webprocessid)
+{
+    return (status == LifeStatus::LifeStatus_LAUNCHING || status == LifeStatus::LifeStatus_RELAUNCHING)
+        && (pid > 0 || isPid(webprocessid));
+}
+
+bool RunningApp::holdsRunningList(LifeStatus status, pid_t pid, const string& webprocessid)
+{
+    return isTransition(status) && !isLaunchedWithProcess(status, pid, webprocessid);
+}
+
+int RunningApp::getOomScoreAdj(LifeStatus status, const string& windowType, bool keptRunning, bool launchGraceOver)
+{
+    // The launcher and the system UI are part of the system. They cannot just
+    // be left as they are: Chromium starts every renderer with 300, so theirs
+    // would be the first to go, before any app in the background.
+    if (windowType == "system_ui")
+        return OOM_ADJ_SYSTEM;
+
+    // Calls only ring while the Phone app runs, for one.
+    if (keptRunning)
+        return OOM_ADJ_SYSTEM;
+
+    switch (status) {
+    case LifeStatus::LifeStatus_SPLASHED:
+    case LifeStatus::LifeStatus_LAUNCHING:
+    case LifeStatus::LifeStatus_RELAUNCHING:
+        // It only gets to the foreground once it is shown: launched with the
+        // display off, it would keep the foreground's score for as long as it runs.
+        return launchGraceOver ? OOM_ADJ_BACKGROUND : OOM_ADJ_FOREGROUND;
+
+    case LifeStatus::LifeStatus_FOREGROUND:
+        return OOM_ADJ_FOREGROUND;
+
+    case LifeStatus::LifeStatus_PRELOADED:
+    case LifeStatus::LifeStatus_BACKGROUND:
+    case LifeStatus::LifeStatus_PAUSED:
+        return OOM_ADJ_BACKGROUND;
+
+    default:
+        return OOM_ADJ_KEEP;
+    }
+}
+
+int RunningApp::getOomScoreAdj() const
+{
+    return getOomScoreAdj(m_lifeStatus, m_launchPoint->getAppDesc()->getDefaultWindowType(),
+                          SAMConf::isKeptRunning(getAppId()), m_launchGraceOver);
+}
+
+int RunningApp::lowerOomScoreAdj(int a, int b)
+{
+    if (a == OOM_ADJ_KEEP)
+        return b;
+    if (b == OOM_ADJ_KEEP)
+        return a;
+    return (a < b) ? a : b;
+}
+
+bool RunningApp::writeOomScoreAdj(const string& procPath, const string& pid, int adj)
+{
+    if (!isPid(pid))
+        return false;
+
+    std::ofstream file(procPath + "/" + pid + "/oom_score_adj");
+    file << adj << std::flush;
+    return static_cast<bool>(file);
+}
+
+void RunningApp::updateOomScoreAdj() const
+{
+    int adj = getOomScoreAdj();
+    string pid;
+    if (m_launchPoint->getAppDesc()->getAppType() == AppType::AppType_Web) {
+        // The renderer, never getProcessId(): that is WebAppMgr itself.
+        pid = m_webprocessid;
+        // Web apps can share a renderer. The one that is to be spared most decides.
+        if (isPid(pid))
+            adj = RunningAppList::getInstance().getOomScoreAdjOfWebprocess(pid, adj);
+    } else if (getProcessId() > 0) {
+        pid = std::to_string(getProcessId());
+    }
+    if (adj == OOM_ADJ_KEEP || !isPid(pid))
+        return;
+
+    if (!writeOomScoreAdj(procPath(), pid, adj))
+        Logger::warning(CLASS_NAME, __FUNCTION__, m_instanceId, "Failed to set oom_score_adj of " + pid);
+}
+
+void RunningApp::setWebprocid(const string& webprocid)
+{
+    if (m_webprocessid == webprocid)
+        return;
+    m_webprocessid = webprocid;
+    updateOomScoreAdj();
+}
+
 RunningApp::RunningApp(LaunchPointPtr launchPoint)
     : m_launchPoint(std::move(launchPoint)),
       m_instanceId(""),
@@ -134,6 +250,8 @@ RunningApp::RunningApp(LaunchPointPtr launchPoint)
       m_lifeStatus(LifeStatus::LifeStatus_STOP),
       m_isFirstLaunch(true),
       m_killingTimer(0),
+      m_launchGraceTimer(0),
+      m_launchGraceOver(false),
       m_keepAlive(false),
       m_noSplash(true),
       m_spinner(true),
@@ -149,6 +267,7 @@ RunningApp::RunningApp(LaunchPointPtr launchPoint)
 RunningApp::~RunningApp()
 {
     stopKillingTimer();
+    stopLaunchGrace();
 }
 
 void RunningApp::registerApp(LunaTaskPtr lunaTask)
@@ -239,6 +358,13 @@ void RunningApp::setLifeStatus(LifeStatus lifeStatus)
     Logger::info(CLASS_NAME, __FUNCTION__, m_instanceId,
                  Logger::format("Changed: %s (%s ==> %s)", getAppId().c_str(), toString(m_lifeStatus), toString(lifeStatus)));
     m_lifeStatus = lifeStatus;
+    if (m_lifeStatus == LifeStatus::LifeStatus_SPLASHED ||
+        m_lifeStatus == LifeStatus::LifeStatus_LAUNCHING ||
+        m_lifeStatus == LifeStatus::LifeStatus_RELAUNCHING)
+        startLaunchGrace();
+    else
+        stopLaunchGrace();
+    updateOomScoreAdj();
 
     // Normally, transition should be completed within timeout sec
     // However, sometimes, it takes more than 10 seconds to launch the target app.
@@ -277,6 +403,31 @@ gboolean RunningApp::onKillingTimer(gpointer context)
 
     // It tries to kill the app continually
     return G_SOURCE_CONTINUE;
+}
+
+gboolean RunningApp::onLaunchGraceOver(gpointer context)
+{
+    // The destructor removes the timer, so the app is still there.
+    RunningApp* self = static_cast<RunningApp*>(context);
+    self->m_launchGraceTimer = 0;
+    self->m_launchGraceOver = true;
+    self->updateOomScoreAdj();
+    return G_SOURCE_REMOVE;
+}
+
+void RunningApp::startLaunchGrace()
+{
+    stopLaunchGrace();
+    m_launchGraceTimer = g_timeout_add(OOM_LAUNCH_GRACE, onLaunchGraceOver, this);
+}
+
+void RunningApp::stopLaunchGrace()
+{
+    if (m_launchGraceTimer > 0) {
+        g_source_remove(m_launchGraceTimer);
+        m_launchGraceTimer = 0;
+    }
+    m_launchGraceOver = false;
 }
 
 void RunningApp::startKillingTimer(guint timeout)

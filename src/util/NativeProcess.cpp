@@ -44,6 +44,14 @@ void NativeProcess::prepareSpawn(gpointer user_data)
     if (result == -1) {
         Logger::error(CLASS_NAME, __FUNCTION__, strerror(errno));
     }
+
+    // SAM runs with -1000, "never kill", and children inherit that. An app has
+    // to be killable, or the kernel picks a system service instead.
+    const int fd = ::open("/proc/self/oom_score_adj", O_WRONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        if (write(fd, "0", 1) != 1) { /* it stays as it is */ }
+        close(fd);
+    }
 }
 
 NativeProcess::NativeProcess()

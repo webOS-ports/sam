@@ -371,14 +371,22 @@ bool RunningAppList::setConext(AppType type, const int context)
 bool RunningAppList::isTransition(bool devmodeOnly)
 {
     for (auto it = m_map.begin(); it != m_map.end(); ++it) {
-        if (devmodeOnly) {
-            if ((*it).second->getLaunchPoint()->getAppDesc()->isDevmodeApp() &&
-                (*it).second->isTransition()) return true;
-        } else {
-            if ((*it).second->isTransition()) return true;
-        }
+        if (devmodeOnly && !(*it).second->getLaunchPoint()->getAppDesc()->isDevmodeApp())
+            continue;
+        // An app that was launched hidden never leaves LAUNCHING: waiting for
+        // it kept the list from every subscriber for good.
+        if ((*it).second->holdsRunningList()) return true;
     }
     return false;
+}
+
+int RunningAppList::getOomScoreAdjOfWebprocess(const string& webprocessid, int adj)
+{
+    for (auto it = m_map.begin(); it != m_map.end(); ++it) {
+        if ((*it).second->getWebprocessid() == webprocessid)
+            adj = RunningApp::lowerOomScoreAdj(adj, (*it).second->getOomScoreAdj());
+    }
+    return adj;
 }
 
 void RunningAppList::toJson(JValue& array, bool devmodeOnly)

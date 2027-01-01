@@ -160,10 +160,7 @@ public:
     {
         return m_webprocessid;
     }
-    void setWebprocid(const string& webprocid)
-    {
-        m_webprocessid = webprocid;
-    }
+    void setWebprocid(const string& webprocid);
 
     bool isRegistered()
     {
@@ -182,6 +179,47 @@ public:
     {
         return RunningApp::isTransition(m_lifeStatus);
     }
+
+    // A process id as text, as WAM gives a renderer's. It gives "0" while the
+    // renderer is still starting: that is no process.
+    static bool isPid(const string& pid);
+
+    // Launched and with a process, but not shown (yet). An app that starts
+    // hidden, like the launcher or the system UI, stays like this for good.
+    static bool isLaunchedWithProcess(LifeStatus status, pid_t pid, const string& webprocessid);
+    bool isLaunchedWithProcess() const
+    {
+        return isLaunchedWithProcess(m_lifeStatus, m_nativePocess.getPid(), m_webprocessid);
+    }
+
+    // Whether the "running" list has to wait for this app: it is on its way
+    // to another status and will get there.
+    static bool holdsRunningList(LifeStatus status, pid_t pid, const string& webprocessid);
+    bool holdsRunningList() const
+    {
+        return holdsRunningList(m_lifeStatus, m_nativePocess.getPid(), m_webprocessid);
+    }
+
+    // How readily the kernel may kill an app in this state when memory runs
+    // out: its oom_score_adj. OOM_ADJ_KEEP leaves the process as it is.
+    static const int OOM_ADJ_FOREGROUND = 0;
+    static const int OOM_ADJ_BACKGROUND = 200;
+    static const int OOM_ADJ_SYSTEM = -500; // as the system services
+    static const int OOM_ADJ_KEEP = -1001;
+    // An app that is being launched counts as the one on the screen, as it is
+    // about to be. One that is not shown after this long (the display is off,
+    // or it was launched for something else to show) is in the background.
+    // 30 seconds is the slowest launch known here (see setLifeStatus()).
+    static const guint OOM_LAUNCH_GRACE = 30000; // 30 seconds
+    static int getOomScoreAdj(LifeStatus status, const string& windowType, bool keptRunning, bool launchGraceOver = false);
+    int getOomScoreAdj() const;
+    // The one of two that spares the process more. OOM_ADJ_KEEP has no say.
+    static int lowerOomScoreAdj(int a, int b);
+    // False for what is no pid, and when the process is gone.
+    static bool writeOomScoreAdj(const string& procPath, const string& pid, int adj);
+    void updateOomScoreAdj() const;
+    // Where the processes are, /proc. Tests point it at a directory of theirs.
+    static void setProcPath(const string& path);
 
     void loadRequestPayload(const JValue requestPayload)
     {
@@ -317,6 +355,10 @@ private:
     void startKillingTimer(guint timeout);
     void stopKillingTimer();
 
+    static gboolean onLaunchGraceOver(gpointer context);
+    void startLaunchGrace();
+    void stopLaunchGrace();
+
     LaunchPointPtr m_launchPoint;
 
     string m_instanceId;
@@ -330,6 +372,8 @@ private:
     bool m_isFirstLaunch;
     long long m_startTime;
     guint m_killingTimer;
+    guint m_launchGraceTimer;
+    bool m_launchGraceOver;
 
     // initial parameter
     string m_preload;

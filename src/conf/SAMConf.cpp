@@ -19,6 +19,7 @@
 #include "RuntimeInfo.h"
 
 #include <errno.h>
+#include <glib.h>
 #include <string.h>
 
 SAMConf::SAMConf()
@@ -31,6 +32,32 @@ SAMConf::SAMConf()
 
 SAMConf::~SAMConf()
 {
+}
+
+set<string> SAMConf::readKeptRunning(const vector<string>& paths)
+{
+    set<string> found;
+    for (const string& path : paths) {
+        GKeyFile* file = g_key_file_new();
+        if (g_key_file_load_from_file(file, path.c_str(), G_KEY_FILE_NONE, NULL)) {
+            gchar** list = g_key_file_get_string_list(file, "KeepAlive", "Applications", NULL, NULL);
+            if (list) {
+                found.clear();
+                for (gchar* const* app = list; *app; ++app)
+                    found.insert(*app);
+                g_strfreev(list);
+            }
+        }
+        g_key_file_free(file);
+    }
+    return found;
+}
+
+bool SAMConf::isKeptRunning(const string& appId)
+{
+    // luna-platform.conf is read last, and a list in it replaces luna.conf's.
+    static const set<string> apps = readKeptRunning({ "/etc/palm/luna.conf", "/etc/palm/luna-platform.conf" });
+    return apps.count(appId) != 0;
 }
 
 void SAMConf::initialize()
